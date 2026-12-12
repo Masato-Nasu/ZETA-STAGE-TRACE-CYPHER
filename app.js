@@ -14,6 +14,12 @@ const TAG_BYTES_V1 = 16;
 const TAG_BYTES_V2 = 32;
 const TAG_BYTES = TAG_BYTES_V2;
 const DECODER_DISTANCE_LIMIT = 130;
+const MAX_KDF_ITERATIONS = 1000000;
+function validateIterations(value) {
+  if(!Number.isSafeInteger(value)||value<1||value>MAX_KDF_ITERATIONS)throw new Error('鍵導出の反復回数が範囲外です。');
+  return value;
+}
+
 
 // v0.2 expands the sampled calculation field. The final keystream is still deterministic,
 // but the password route now selects deeper decimal positions and more intermediate stages.
@@ -115,12 +121,14 @@ async function sha256(bytes) {
 }
 
 async function deriveSeed(password, salt, iterations) {
+  iterations=validateIterations(iterations);
   const material = await crypto.subtle.importKey('raw', utf8Bytes(password), 'PBKDF2', false, ['deriveBits']);
   const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations, hash: 'SHA-256' }, material, 256);
   return new Uint8Array(bits);
 }
 
 async function deriveKeys(password, salt, iterations = DEFAULT_ITERATIONS) {
+  iterations=validateIterations(iterations);
   const material = await crypto.subtle.importKey('raw', utf8Bytes(password), 'PBKDF2', false, ['deriveBits']);
   const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations, hash: 'SHA-256' }, material, 512);
   const keymat = new Uint8Array(bits);
@@ -308,6 +316,7 @@ function parseCarrierBytes(bytes) {
   const version = bytes[4];
   if (version !== CARRIER_VERSION_V1 && version !== CARRIER_VERSION_V2) throw new Error('未対応のPNGバージョンです。');
   const iterations = readUint32(bytes, 6);
+  if(iterations!==0)validateIterations(iterations);
   const salt = bytes.slice(10, 26);
   const dataLength = readUint32(bytes, 26);
   const end = 30 + dataLength;
